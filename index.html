@@ -1,1 +1,267 @@
-hsjsjs
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My AI Studio - Free</title>
+<style>
+*{box-sizing:border-box;font-family:Arial,sans-serif}
+body{margin:0;background:#0f0f1a;color:#fff;padding:15px}
+h1{text-align:center;color:#ffcc00}
+.tabs{display:flex;gap:8px;justify-content:center;margin:15px 0;flex-wrap:wrap}
+.tabs button{padding:10px 16px;border:0;border-radius:20px;background:#222;color:#fff;cursor:pointer;font-weight:bold}
+.tabs button.active{background:#ffcc00;color:#000}
+.card{background:#1e1e2e;padding:15px;border-radius:15px;margin-bottom:15px}
+input,textarea,select{width:100%;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #333;background:#111;color:#fff}
+button.action{background:#ffcc00;color:#000;border:0;padding:12px;border-radius:10px;font-weight:bold;width:100%;cursor:pointer;margin-top:8px}
+button.secondary{background:#333;color:#fff}
+img{max-width:100%;border-radius:10px;margin-top:10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+video{width:100%;border-radius:10px;background:#000}
+.scene{border:1px solid #333;padding:10px;border-radius:10px;margin:8px 0}
+canvas{width:100%;background:#000;border-radius:10px}
+.hidden{display:none}
+.small{font-size:12px;color:#aaa;text-align:center}
+</style>
+</head>
+<body>
+<h1>🎬 My AI Studio</h1>
+<p class="small">Free • No Login • No Tokens • Works on GitHub Pages</p>
+
+<div class="tabs">
+<button onclick="showTab('gen',this)" class="active">Generate Images</button>
+<button onclick="showTab('music',this)">Music Video</button>
+<button onclick="showTab('drama',this)">Drama Maker</button>
+</div>
+
+<!-- GENERATE IMAGES -->
+<div id="gen" class="card">
+<h2>🖼️ Generate Images</h2>
+<textarea id="imgPrompt" rows="2" placeholder="Describe image... e.g. A village in Uganda at sunset, cinematic, vertical"></textarea>
+<select id="imgStyle">
+<option value="cinematic, realistic, high quality">Cinematic Realistic</option>
+<option value="cartoon, colorful, animation style">Cartoon</option>
+<option value="african art style, colorful">African Art</option>
+<option value="dark, dramatic, movie poster">Movie Poster</option>
+</select>
+<button class="action" onclick="generateImage()">Generate Image</button>
+<div id="genResult"></div>
+<p class="small">Powered by Pollinations - Free, No Key</p>
+</div>
+
+<!-- MUSIC VIDEO -->
+<div id="music" class="card hidden">
+<h2>🎵 Music Video Maker</h2>
+<label>1. Upload Song (MP3)</label>
+<input type="file" id="songFile" accept="audio/*">
+<label>2. Upload Image OR Generate One</label>
+<input type="file" id="musicImgFile" accept="image/*">
+<input type="text" id="musicImgPrompt" placeholder="Or type prompt to generate image e.g. singer on stage">
+<button class="secondary action" onclick="generateMusicImage()">Generate Image For Video</button>
+<img id="musicPreview" style="display:none">
+<label>3. Lyrics / Text On Video</label>
+<textarea id="lyrics" rows="3" placeholder="Type lyrics or caption...">My song is playing...</textarea>
+<label>4. Video Length (seconds)</label>
+<select id="musicDuration"><option>15</option><option selected>30</option><option>60</option></select>
+<label>Background Color</label>
+<input type="color" id="musicColor" value="#000000">
+<canvas id="musicCanvas" width="540" height="960"></canvas>
+<audio id="songAudio" controls style="width:100%;margin-top:10px"></audio>
+<button class="action" onclick="makeMusicVideo()">▶ Preview + Record Video</button>
+<button class="secondary action" onclick="stopRecording()">⏹ Stop & Download MP4</button>
+<video id="musicVideoOut" controls style="display:none"></video>
+<p class="small">Video is recorded in your browser. Play song + click Record.</p>
+</div>
+
+<!-- DRAMA -->
+<div id="drama" class="card hidden">
+<h2>🎭 Drama Maker</h2>
+<p>Build your short drama scene by scene.</p>
+<div id="scenes"></div>
+<button class="secondary action" onclick="addScene()">+ Add Scene</button>
+<label>Voice</label>
+<select id="voiceSelect"><option value="en">English</option></select>
+<canvas id="dramaCanvas" width="540" height="960"></canvas>
+<button class="action" onclick="playDrama()">▶ Play Drama (With Voice + Subtitles)</button>
+<button class="secondary action" onclick="stopRecording()">⏹ Stop & Download MP4</button>
+<video id="dramaVideoOut" controls style="display:none"></video>
+</div>
+
+<script>
+let currentTab='gen';
+let mediaRecorder=null, recordedChunks=[];
+let musicImg = new Image();
+let musicImgLoaded=false;
+
+function showTab(id,btn){
+  ['gen','music','drama'].forEach(t=>document.getElementById(t).classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+// IMAGE GENERATION - POLLINATIONS, NO KEY
+function pollinationsURL(prompt, style){
+  const full = prompt + ', ' + style + ', vertical 9:16';
+  return 'https://image.pollinations.ai/prompt/' + encodeURIComponent(full) + '?width=540&height=960&seed=' + Math.floor(Math.random()*99999) + '&nologo=true';
+}
+function generateImage(){
+  const p=document.getElementById('imgPrompt').value || 'African village sunset';
+  const s=document.getElementById('imgStyle').value;
+  const url=pollinationsURL(p,s);
+  document.getElementById('genResult').innerHTML = '<img src="'+url+'"><a href="'+url+'" download="ai-image.jpg"><button class="action">Download Image</button></a><button class="secondary action" onclick="useImageInMusic(\''+url+'\')">Use In Music Video</button>';
+}
+function useImageInMusic(url){
+  musicImg.src=url; musicImgLoaded=true;
+  document.getElementById('musicPreview').src=url; document.getElementById('musicPreview').style.display='block';
+  showTab('music', document.querySelectorAll('.tabs button')[1]);
+}
+
+// MUSIC VIDEO
+document.getElementById('songFile').addEventListener('change', e=>{
+  const f=e.target.files[0]; if(!f) return;
+  document.getElementById('songAudio').src=URL.createObjectURL(f);
+});
+document.getElementById('musicImgFile').addEventListener('change', e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const url=URL.createObjectURL(f);
+  musicImg.src=url; musicImgLoaded=true;
+  document.getElementById('musicPreview').src=url; document.getElementById('musicPreview').style.display='block';
+});
+function generateMusicImage(){
+  const p=document.getElementById('musicImgPrompt').value || 'Music video cover, singer, stage lights';
+  const url=pollinationsURL(p,'cinematic, realistic');
+  musicImg.src=url; musicImgLoaded=true;
+  document.getElementById('musicPreview').src=url; document.getElementById('musicPreview').style.display='block';
+}
+function drawMusicFrame(){
+  const c=document.getElementById('musicCanvas'); const ctx=c.getContext('2d');
+  ctx.fillStyle=document.getElementById('musicColor').value; ctx.fillRect(0,0,540,960);
+  if(musicImgLoaded){
+    // cover fit
+    ctx.drawImage(musicImg,0,0,540,960);
+    ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.fillRect(0,0,540,960);
+  }
+  // waveform bars fake animation
+  ctx.fillStyle='#ffcc00';
+  for(let i=0;i<20;i++){
+    let h=20+Math.random()*80;
+    ctx.fillRect(30+i*24, 700-h, 12, h);
+  }
+  // lyrics
+  ctx.fillStyle='#fff'; ctx.font='bold 32px Arial'; ctx.textAlign='center';
+  const txt=document.getElementById('lyrics').value || '';
+  wrapText(ctx, txt, 270, 800, 480, 40);
+  ctx.font='14px Arial'; ctx.fillStyle='#ffcc00';
+  ctx.fillText('MY AI STUDIO', 270, 920);
+}
+function wrapText(ctx, text, x, y, maxWidth, lineHeight){
+  const words=text.split(' '); let line=''; let yy=y;
+  for(let n=0;n<words.length;n++){
+    let test=line+words[n]+' ';
+    if(ctx.measureText(test).width>maxWidth && n>0){ ctx.fillText(line,x,yy); line=words[n]+' '; yy+=lineHeight; }
+    else line=test;
+  }
+  ctx.fillText(line,x,yy);
+}
+function startCanvasRecorder(canvas, videoEl){
+  recordedChunks=[];
+  const stream=canvas.captureStream(30);
+  // add audio if music page
+  const audioEl=document.getElementById('songAudio');
+  if(audioEl && audioEl.src){
+    try{
+      const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      const src=audioCtx.createMediaElementSource(audioEl);
+      const dest=audioCtx.createMediaStreamDestination();
+      src.connect(dest); src.connect(audioCtx.destination);
+      dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+    }catch(e){}
+  }
+  mediaRecorder=new MediaRecorder(stream,{mimeType:'video/webm'});
+  mediaRecorder.ondataavailable=e=>{ if(e.data.size>0) recordedChunks.push(e.data); };
+  mediaRecorder.onstop=()=>{
+    const blob=new Blob(recordedChunks,{type:'video/webm'});
+    const url=URL.createObjectURL(blob);
+    videoEl.src=url; videoEl.style.display='block';
+    const a=document.createElement('a'); a.href=url; a.download='my-video.webm'; a.textContent='Download Video'; a.className='action'; a.style.display='block'; a.style.textAlign='center'; a.style.padding='12px'; a.style.background='#ffcc00'; a.style.color='#000'; a.style.borderRadius='10px'; a.style.marginTop='10px';
+    videoEl.parentNode.appendChild(a);
+  };
+  mediaRecorder.start();
+}
+function makeMusicVideo(){
+  setInterval(drawMusicFrame, 100);
+  drawMusicFrame();
+  const audio=document.getElementById('songAudio'); if(audio) audio.play();
+  startCanvasRecorder(document.getElementById('musicCanvas'), document.getElementById('musicVideoOut'));
+  alert('Recording started! Let it play for your duration, then press Stop & Download. On phone, use screen record if needed.');
+}
+function stopRecording(){
+  if(mediaRecorder && mediaRecorder.state!=='inactive') mediaRecorder.stop();
+  const a=document.getElementById('songAudio'); if(a) a.pause();
+  speechSynthesis.cancel();
+}
+
+// DRAMA
+let sceneCount=0;
+function addScene(){
+  sceneCount++;
+  const div=document.createElement('div'); div.className='scene'; div.id='scene'+sceneCount;
+  div.innerHTML = '<b>Scene '+sceneCount+'</b> <button onclick="document.getElementById(\'scene'+sceneCount+'\').remove()" style="float:right;background:red;color:#fff;border:0;border-radius:5px">X</button>' +
+  '<input placeholder="Image prompt e.g. man walking in Kampala market" class="scenePrompt">' +
+  '<button class="secondary action" onclick="genSceneImage('+sceneCount+')">Generate Scene Image</button>' +
+  '<img class="sceneImg" style="display:none">' +
+  '<textarea class="sceneDialogue" rows="2" placeholder="Dialogue: e.g. John: Where are you going?"></textarea>' +
+  '<input type="file" accept="image/*" class="sceneUpload" onchange="uploadSceneImage(event,'+sceneCount+')">';
+  document.getElementById('scenes').appendChild(div);
+}
+function genSceneImage(id){
+  const el=document.querySelector('#scene'+id+' .scenePrompt');
+  const img=document.querySelector('#scene'+id+' .sceneImg');
+  const url=pollinationsURL(el.value||'Drama scene','cinematic, realistic');
+  img.src=url; img.style.display='block';
+}
+function uploadSceneImage(e,id){
+  const f=e.target.files[0]; if(!f) return;
+  const img=document.querySelector('#scene'+id+' .sceneImg');
+  img.src=URL.createObjectURL(f); img.style.display='block';
+}
+addScene(); addScene();
+
+function playDrama(){
+  const scenes=document.querySelectorAll('.scene');
+  if(scenes.length===0) return alert('Add a scene first');
+  let idx=0;
+  const canvas=document.getElementById('dramaCanvas'); const ctx=canvas.getContext('2d');
+  startCanvasRecorder(canvas, document.getElementById('dramaVideoOut'));
+  function showNext(){
+    if(idx>=scenes.length){ stopRecording(); return; }
+    const s=scenes[idx];
+    const dialogue=s.querySelector('.sceneDialogue').value || '';
+    const imgEl=s.querySelector('.sceneImg');
+    // draw
+    ctx.fillStyle='#000'; ctx.fillRect(0,0,540,960);
+    if(imgEl && imgEl.src){
+      let tmp=new Image(); tmp.crossOrigin='anonymous'; tmp.onload=()=>{ ctx.drawImage(tmp,0,0,540,960); drawDramaText(ctx,dialogue); };
+      tmp.src=imgEl.src;
+    } else { drawDramaText(ctx,dialogue); }
+    // voice - Browser TTS, no key
+    speechSynthesis.cancel();
+    const utter=new SpeechSynthesisUtterance(dialogue);
+    utter.lang='en-US'; utter.rate=0.95;
+    utter.onend=()=>{ idx++; setTimeout(showNext,500); };
+    speechSynthesis.speak(utter);
+    // fallback if no voice / empty
+    if(!dialogue) setTimeout(()=>{ idx++; showNext(); },3000);
+  }
+  function drawDramaText(ctx, text){
+    ctx.fillStyle='rgba(0,0,0,0.6)'; ctx.fillRect(0,780,540,180);
+    ctx.fillStyle='#fff'; ctx.font='bold 26px Arial'; ctx.textAlign='center';
+    wrapText(ctx, text, 270, 820, 480, 32);
+    ctx.fillStyle='#ffcc00'; ctx.font='14px Arial'; ctx.fillText('MY AI STUDIO • SHORT DRAMA',270,930);
+  }
+  showNext();
+}
+</script>
+</body>
+  </html>
